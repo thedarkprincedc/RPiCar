@@ -16,6 +16,4 @@ class State:
             "timestamp": 0.0
         }
 
-        self.telemetry = {
-            "motor_output": None
-        }
+        self.telemetry = [None]

@@ -15,8 +15,9 @@ dependencies = [
     "opencv-python-headless",
     "btpy",
     "dotenv",
-    "picamera2",
-    "dbus_next"
+    "picamera2; sys_platform == 'linux'",
+    "dbus_next; sys_platform == 'linux'",
+    "pyfiglet"
 ]
 
 [project.optional-dependencies]

@@ -1,6 +1,7 @@
-from inputs.base_controller import BaseController
+from inputs.controllers.base_controller import BaseController
 from inputs.controller_state import ControllerState
 from inputs.transports import get_bus_type_name
+from inputs.controller_exceptions import ControllerDisconnected
 import copy
 import logging
 
@@ -93,17 +94,32 @@ class DualSenseController(BaseController):
         else:
             return (diff + self.dead_zone) / (128 - self.dead_zone)
 
+    # def update(self):
+    #     if not self.device:
+    #         return False
+    #     try:
+    #         data = self.device.read(self.report_size)            
+    #         self._state = self.parser(data)
+    #         return True
+        
+    #     except Exception:
+    #         self.disconnect()
+    #         logger.warning("DualSense disconnected")
+    #         return False
+
     def update(self):
-        if not self.device:
-            return False
+        #if not self.device:
+        #    return False
         try:
             data = self.device.read(self.report_size)            
             self._state = self.parser(data)
-            return True
+        #    return True
+        
         except Exception:
-            self.disconnect()
-            logger.warning("DualSense disconnected")
-            return False
+            raise ControllerDisconnected("Controller disconnected")
+        #    self.disconnect()
+         #   logger.warning("DualSense disconnected")
+        #    return False
         
     def get_state(self):
         return copy.copy(self._state)

@@ -28,6 +28,9 @@ Remote control car software for Raspberry Pi using an waveshare rover chasis.
 
 ### Commands
 
+used to deactivate if corrupted
+deactivate 2>/dev/null || true
+
 Create/Run Virtual Environment (Development - Windows)
 ```bash
 python -m venv venv
@@ -98,3 +101,25 @@ python -m pip install -e .
 python -m pip install .
 
 deactivate
+
+
+Device A0:AB:51:C5:46:9F DualSense Wireless Controller
+bluetoothctl
+scan on
+pair A0:AB:51:C5:46:9F 
+trust A0:AB:51:C5:46:9F 
+connect A0:AB:51:C5:46:9F 
+scan off
+exit
+
+
+rsync -avz --progress \
+  --exclude='.venv' \
+  --exclude='venv' \
+  --exclude='__pycache__' \
+  --exclude='.git' \
+  --exclude='logs' \
+  --exclude='depricated' \
+  --exclude='depricated-scripts' \
+  /Users/brettmosley/Projects/RPiCar/ \
+  admin@raspberrypi:~/RPiCar/

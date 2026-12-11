@@ -12,6 +12,13 @@ class SerialTelemetry:
         serial_driver.write(
             (json.dumps(command) + "\n").encode()
         )
+        # roll = imu["r"]
+        # pitch = imu["p"]
+        # yaw = imu["y"]
+        # temp = imu["temp"]
+        # voltage = imu["v"]
+        # left = imu["L"]
+        # right = imu["R"]
         return serial_driver.read_json()
 
     
@@ -23,4 +30,21 @@ class SerialTelemetry:
         serial_driver.write(
             (json.dumps(command) + "\n").encode()
         )
+        # roll = imu["r"]
+        # pitch = imu["p"]
+        # yaw = imu["y"]
+
+        # accel_x = imu["ax"]
+        # accel_y = imu["ay"]
+        # accel_z = imu["az"]
+
+        # gyro_x = imu["gx"]
+        # gyro_y = imu["gy"]
+        # gyro_z = imu["gz"]
+
+        # mag_x = imu["mx"]
+        # mag_y = imu["my"]
+        # mag_z = imu["mz"]
+
+        # temperature = imu["temp"]
         return serial_driver.read_json()

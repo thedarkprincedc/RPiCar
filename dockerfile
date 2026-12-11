@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y \
         python3-pip \
         python3-venv \
         git \
+        libcap-dev \
         && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/RPiCar
@@ -14,7 +15,8 @@ COPY pyproject.toml .
 COPY src ./src
 
 # Install dependencies
-RUN pip install --no-cache-dir .
+RUN pip install -e .
+#RUN pip install --no-cache-dir .
 
 #COPY . .
 

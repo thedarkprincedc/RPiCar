@@ -1,4 +1,4 @@
-from inputs.base_controller import BaseController
+from inputs.controllers.base_controller import BaseController
 from inputs.controller_state import ControllerState
 from inputs.transports import get_bus_type_name
 import copy

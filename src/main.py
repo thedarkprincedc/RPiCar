@@ -2,6 +2,7 @@ import time
 import threading
 import argparse
 from state import State
+from config import AppConfig
 from inputs.controller_manager import ControllerManager
 from motor_controllers.motor_controller_factory import MotorControllerFactory
 from interfaces.serial_driver_factory import SerialDriverFactory
@@ -11,22 +12,10 @@ from interfaces.serial_motor import SerialMotor
 from telemetry.publisher import TelemetryPublisher
 import logging
 from logging_config import setup_logging
-import json
-from config import AppConfig
+from app_header import DisplayAppHeader
 
 logger = logging.getLogger("main")
 
-def usb_input_thread(state, lock, stop_event, config, refresh_rate = 0.005):
-    ctrlManager = ControllerManager()
-    while not stop_event.is_set():
-        if not ctrlManager.has_controller():
-            ctrlManager.scan()
-            if not ctrlManager.has_controller():
-                stop_event.wait(config.RPI_USB_CONTROLLER_SCAN_SECS)
-                continue
-        ctrlManager.update()
-        with lock:
-            state.inputs = ctrlManager.get_states()
 
 def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     serial_display = SerialDisplay()
@@ -40,10 +29,11 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     motor_controller = MotorControllerFactory.create(config.RPI_MOTOR_CONTROLLER_TYPE)
     logger.info(f"Created MotorControllerType: {motor_controller.__class__.__name__}")
 
-    last_serial_telemetry_check = time.monotonic()
-    last_serial_display_write = time.monotonic()
-
-    mega = {}
+    last_display = time.monotonic()
+    last_imu = 0
+    last_ina = 0
+    imu = None
+    ina = None
 
     while not stop_event.is_set():
         ctrl = None
@@ -55,33 +45,32 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
             motors = motor_controller.process_controller_input(ctrl)  
             serial_motor.write_motor(motors["left"], motors["right"], serial_driver)
             
-
-        # gather telemetry 
         now = time.monotonic()
-        #120
-        if now - last_serial_telemetry_check >= config.RPI_SERIAL_TELEMETRY_CHECK_SECS:
 
-            #mega["imu"] = serial_telemetry.imu_info(serial_driver)
+        # IMU: ~10 Hz
+        if now - last_imu >= 0.1:
+            imu = serial_telemetry.imu_info(serial_driver)
+        
+            last_imu = now
 
-            # logger.debug(f"imu: {json.dumps(imu)}")
+        # INA: ~10 Hz
+        if now - last_ina >= 0.1:
+            ina = serial_telemetry.ina219_info(serial_driver)
 
-            # ina = serial_telemetry.ina219_info(serial_driver)
-            # logger.debug(f"ina: {json.dumps(ina)}")
-            #logger.info(mega)
+            last_ina = now
 
-            last_serial_telemetry_check = now
-
-        # print to led screen
-        if now - last_serial_display_write >= config.RPI_SERIAL_DISPLAY_WRITE_SECS:
-            # lines = [
-            #     "RPiCar",
-            #     "Waiting for ctrl",
-            #     "Battery: 85%",
-            #     "Speed: 0",
-            # ]
-
+        # Display: ~2 Hz
+        if now - last_display >= 0.5:
             serial_display.process(serial_driver)
-            last_serial_display_write = now
+            last_display = now
+
+        # logger.debug(f"imu: {json.dumps(imu)}")
+        # lines = [
+        #     "RPiCar",
+        #     "Waiting for ctrl",
+        #     "Battery: 85%",
+        #     "Speed: 0",
+        # ]
 
         time.sleep(refresh_rate)
     serial_driver.close()
@@ -92,7 +81,7 @@ def telemetry_thread(state, lock, stop_event, config, refresh_rate = 0.04):
     while not stop_event.is_set():
         time.sleep(refresh_rate)
 
-def create_car(debug=None):
+def initialize(debug=None):
     if debug is None:
         debug = AppConfig.DEBUG
 
@@ -101,15 +90,13 @@ def create_car(debug=None):
         console_level=logging.DEBUG if debug else logging.INFO,
         log_to_file=True
     )
-
+    
     state = State()
     lock = threading.Lock()
     stop_event = threading.Event()
+    ctrlManager = ControllerManager(state, lock, stop_event)
     threads = [
-        threading.Thread(
-            target=usb_input_thread, 
-            args=(state, lock, stop_event, AppConfig)
-        ),
+        threading.Thread(target=ctrlManager.run),
         threading.Thread(
             target=serial_thread, 
             args=(state, lock, stop_event, AppConfig)
@@ -119,7 +106,7 @@ def create_car(debug=None):
             args=(state, lock, stop_event, AppConfig)
         )
     ]
-    
+
     for thread in threads:
         thread.start()
 
@@ -130,10 +117,11 @@ def create_car(debug=None):
         logger.info("Shutdown requested")
     finally:
         stop_event.set()
+        with ctrlManager.condition:
+            ctrlManager.condition.notify_all()
         logger.info("Waiting for threads to stop...")
-
         for thread in threads:
-            thread.join(timeout=2)
+            thread.join(timeout=5)
 
         logger.info("Car stopped")
 
@@ -148,7 +136,8 @@ def main():
 
     args = parser.parse_args()
 
-    create_car(args.debug)   
+    DisplayAppHeader("rpicar")
+    initialize(args.debug)   
 
 if __name__ == "__main__":
     main()

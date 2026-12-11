@@ -1,6 +1,6 @@
-from inputs.base_controller import BaseController
+from inputs.controllers.base_controller import BaseController
 from inputs.controller_state import ControllerState
-from aiohttp import ClientSession, WSMsgType, ClientConnectorError 
+from aiohttp import ClientSession, WSMsgType, ClientConnectorError, WSServerHandshakeError
 import threading
 import asyncio
 import json
@@ -97,7 +97,8 @@ class WebSocketController(BaseController):
 
                     async for message in ws:
                         await self._handle_message(message.data)
-
+        except WSServerHandshakeError as m:
+            logger.debug("WebSocket handshake failed: %s", m)
         except ClientConnectorError as e:
             self.connected = False
             logger.warning("WebSocket connection failed: %s", e)
