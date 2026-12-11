@@ -17,11 +17,12 @@ class ControllerManager:
         self._controllers = []
         self.condition = threading.Condition()
         self.connected = False
+
         self._available_controllers = [
-            XboxController,
+            #XboxController,
             DualShockController,
             DualSenseController,
-            #WebSocketController
+            #lambda: WebSocketController(state, lock, stop_event)
         ]
 
         self.discovery_thread = threading.Thread(

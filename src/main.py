@@ -1,6 +1,4 @@
-import time
-import threading
-import argparse
+
 from state import State
 from config import AppConfig
 from inputs.controller_manager import ControllerManager
@@ -10,12 +8,16 @@ from interfaces.serial_display import SerialDisplay
 from interfaces.serial_telemetry import SerialTelemetry
 from interfaces.serial_motor import SerialMotor
 from telemetry.publisher import TelemetryPublisher
+from app_header import DisplayAppHeader
+import time
+import threading
+import argparse
+
 import logging
 from logging_config import setup_logging
-from app_header import DisplayAppHeader
+
 
 logger = logging.getLogger("main")
-
 
 def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     serial_display = SerialDisplay()
@@ -48,22 +50,22 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
         now = time.monotonic()
 
         # IMU: ~10 Hz
-        if now - last_imu >= 0.1:
-            imu = serial_telemetry.imu_info(serial_driver)
+        # if now - last_imu >= 0.1:
+        #     imu = serial_telemetry.imu_info(serial_driver)
         
-            last_imu = now
+        #     last_imu = now
 
         # INA: ~10 Hz
-        if now - last_ina >= 0.1:
-            ina = serial_telemetry.ina219_info(serial_driver)
+        # if now - last_ina >= 0.1:
+        #     ina = serial_telemetry.ina219_info(serial_driver)
 
-            last_ina = now
+        #     last_ina = now
 
         # Display: ~2 Hz
-        if now - last_display >= 0.5:
-            serial_display.process(serial_driver)
-            last_display = now
-
+        # if now - last_display >= 0.5:
+        #     serial_display.process(serial_driver)
+        #     last_display = now
+#########
         # logger.debug(f"imu: {json.dumps(imu)}")
         # lines = [
         #     "RPiCar",
@@ -95,6 +97,7 @@ def initialize(debug=None):
     lock = threading.Lock()
     stop_event = threading.Event()
     ctrlManager = ControllerManager(state, lock, stop_event)
+    
     threads = [
         threading.Thread(target=ctrlManager.run),
         threading.Thread(

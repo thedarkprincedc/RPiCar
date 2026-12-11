@@ -34,7 +34,7 @@ class DualSenseController(BaseController):
     @classmethod
     def scan(cls):
         controllers = []
-       
+
         try:
             import hid
         except ImportError:

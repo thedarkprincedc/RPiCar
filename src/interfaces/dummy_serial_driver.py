@@ -11,8 +11,10 @@ class DummySerialDriver(BaseSerialDriver):
         self.last_command = None
 
     def write(self, data):
+        if data != self.last_command:
+            logger.debug(data.decode().strip())
+
         self.last_command = data
-        logger.debug(data.decode().strip())
  
     def close(self):
         pass

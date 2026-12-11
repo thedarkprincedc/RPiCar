@@ -8,10 +8,13 @@ import copy
 import logging
 
 logger = logging.getLogger("websocket_controller")
-
+    
 class WebSocketController(BaseController):
-    def __init__(self):
+    def __init__(self, state, lock, stop_event):
         super().__init__()
+        self._state = state
+        self._lock = lock
+        self._stop_event = stop_event
         self.url = "ws://localhost:5000/ws/control"
         self.transport = "websocket"
         self.thread = None
@@ -19,6 +22,7 @@ class WebSocketController(BaseController):
         self.stop_event = threading.Event()
         self.connected_event = threading.Event()
         self._state = ControllerState()
+        
 
     def connect(self):
         try: 
