@@ -11,7 +11,7 @@ def setup_logging(
     logger.setLevel(logging.DEBUG)
 
     formatter = logging.Formatter(
-        "%(asctime)s | %(levelname)-7s | %(name)-25s | %(message)s"
+        "%(asctime)s | %(levelname)-7s | %(threadName)-24s | %(name)-25s | %(message)s"
     )
 
     if logger.handlers:

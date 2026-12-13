@@ -5,7 +5,7 @@ description = "Remote control car software for Raspberry Pi using an waveshare r
 readme = "readme.md"
 
 dependencies = [
-    "hidapi",
+    "hidapi>=0.14.0",
     "pyserial",
     "flask",
     "flask-socketio",

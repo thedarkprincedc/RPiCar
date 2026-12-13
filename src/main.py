@@ -1,4 +1,3 @@
-
 from state import State
 from config import AppConfig
 from inputs.controller_manager import ControllerManager
@@ -12,12 +11,37 @@ from app_header import DisplayAppHeader
 import time
 import threading
 import argparse
-
+import queue
 import logging
 from logging_config import setup_logging
 
-
 logger = logging.getLogger("main")
+
+# def imu_thread(state, lock, stop_event, config, refresh_rate = 0.1):
+#     last_imu = 0
+#     imu = None
+#     # IMU: ~10 Hz
+#     while not stop_event.is_set():
+#         now = time.monotonic()
+#         if now - last_imu >= 0.1:
+#             imu = serial_telemetry.imu_info(serial_driver)
+#             last_imu = now
+
+#         time.sleep(refresh_rate)
+
+# def ina219_thread(state, lock, stop_event, config, refresh_rate = 0.1):
+#     last_ina = 0
+#     ina = None
+#     # INA: ~10 Hz
+#     while not stop_event.is_set():
+#         now = time.monotonic()
+#         if now - last_ina >= 0.1:
+#             ina = serial_telemetry.ina219_info(serial_driver)
+#             last_ina = now
+#         time.sleep(refresh_rate)
+
+def process_display_updates(now):
+    pass
 
 def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     serial_display = SerialDisplay()
@@ -31,14 +55,15 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     motor_controller = MotorControllerFactory.create(config.RPI_MOTOR_CONTROLLER_TYPE)
     logger.info(f"Created MotorControllerType: {motor_controller.__class__.__name__}")
 
-    last_display = time.monotonic()
-    last_imu = 0
-    last_ina = 0
-    imu = None
-    ina = None
+    #last_display = time.monotonic()
 
     while not stop_event.is_set():
         ctrl = None
+        now = time.monotonic()
+
+        # 1. Receive available serial messages
+
+        # 2. Send motor commands at 50 Hz
         with lock:
             if state.inputs and state.inputs[0] is not None:
                 ctrl = state.inputs[0]     
@@ -46,20 +71,13 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
         if ctrl:
             motors = motor_controller.process_controller_input(ctrl)  
             serial_motor.write_motor(motors["left"], motors["right"], serial_driver)
-            
-        now = time.monotonic()
 
-        # IMU: ~10 Hz
-        # if now - last_imu >= 0.1:
-        #     imu = serial_telemetry.imu_info(serial_driver)
-        
-        #     last_imu = now
+        # 3. Process display updates
+        #process_display_updates(now)
 
-        # INA: ~10 Hz
-        # if now - last_ina >= 0.1:
-        #     ina = serial_telemetry.ina219_info(serial_driver)
+        # 4. Schedule INA requests if needed
 
-        #     last_ina = now
+
 
         # Display: ~2 Hz
         # if now - last_display >= 0.5:
@@ -92,21 +110,27 @@ def initialize(debug=None):
         console_level=logging.DEBUG if debug else logging.INFO,
         log_to_file=True
     )
-    
+
+    #serial_rx_queue = queue.Queue(maxsize=100)
     state = State()
     lock = threading.Lock()
     stop_event = threading.Event()
     ctrlManager = ControllerManager(state, lock, stop_event)
-    
+  
     threads = [
-        threading.Thread(target=ctrlManager.run),
+        threading.Thread(
+            target=ctrlManager.run,
+            name="controller-manager-thread"
+        ),
         threading.Thread(
             target=serial_thread, 
-            args=(state, lock, stop_event, AppConfig)
+            args=(state, lock, stop_event, AppConfig),
+            name="serial-thread"
         ),
         threading.Thread(
             target=telemetry_thread, 
-            args=(state, lock, stop_event, AppConfig)
+            args=(state, lock, stop_event, AppConfig),
+            name="telemetry-thread"
         )
     ]
 
@@ -117,7 +141,7 @@ def initialize(debug=None):
         while not stop_event.wait(1):
             pass
     except KeyboardInterrupt:
-        logger.info("Shutdown requested")
+        logger.info("Keyboard interrupt received")
     finally:
         stop_event.set()
         with ctrlManager.condition:
@@ -125,16 +149,13 @@ def initialize(debug=None):
         logger.info("Waiting for threads to stop...")
         for thread in threads:
             thread.join(timeout=5)
-
-        logger.info("Car stopped")
+        logger.info("All threads stopped")
 
 def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable debug logging",
+        "--debug", action="store_true", help="Enable debug logging",
     )
 
     args = parser.parse_args()

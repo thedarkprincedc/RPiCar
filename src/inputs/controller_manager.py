@@ -1,10 +1,9 @@
-import sys
-import threading
 from inputs.controller_exceptions import ControllerDisconnected
 from inputs.controllers.dualsense_controller import DualSenseController
 from inputs.controllers.dualshock_controller import DualShockController
 from inputs.controllers.xbox_controller import XboxController
 from inputs.controllers.websocket_controller import WebSocketController
+import threading
 import logging
 
 logger = logging.getLogger("controller_manager")
@@ -42,40 +41,64 @@ class ControllerManager:
         self.discovery_thread.join()
         self.input_thread.join()
 
+    # def discovery_loop(self):
+    #     while not self._stop_event.is_set():
+    #         with self.condition:
+    #             while self.connected and not self._stop_event.is_set():
+    #                 self.condition.wait()
+
+    #         if self._stop_event.is_set():
+    #             break
+
+    #         self.scan()
+
+    #         with self.condition:
+    #             self.condition.wait(timeout=3)
+
     def discovery_loop(self):
         while not self._stop_event.is_set():
-            with self.condition:
-                while self.connected and not self._stop_event.is_set():
-                    self.condition.wait()
-
-            if self._stop_event.is_set():
-                break
-
-            self.scan()
 
             with self.condition:
-                self.condition.wait(timeout=3)
-
-    def input_loop(self):
-        #logger.info("Starting input loop")
-        while not self._stop_event.is_set():
-            #logger.info("Waiting for controller to be connected")
-            with self.condition:
-                #logger.info("Acquired condition lock")
-                while not self.connected and not self._stop_event.is_set():
-                    #logger.info("Waiting for controller to be connected")
-                    self.condition.wait()
+                self.condition.wait_for(
+                    lambda: not self.connected or self._stop_event.is_set()
+                )
 
             if self._stop_event.is_set():
                 break
 
             try:
+                self.scan()
+            except Exception:
+                logger.exception("Controller discovery failed")
+
+            with self.condition:
+                self.condition.wait_for(
+                    lambda: self.connected or self._stop_event.is_set(),
+                    timeout=3
+                )
+
+    def input_loop(self):
+        while not self._stop_event.is_set():
+
+            # Wait until controller connects
+            with self.condition:
+                self.condition.wait_for(
+                    lambda: self.connected or self._stop_event.is_set()
+                )
+
+            if self._stop_event.is_set():
+                break
+
+            try:
+                # Read controller (blocking or non-blocking)
                 self.read_controller_input()
-            
+
+                # Update shared state
+                inputs = self.get_states()
+
                 with self._lock:
-                    self._state.inputs = self.get_states()
-                with self.condition:
-                   self.condition.wait(timeout=0.005)
+                    self._state.inputs = inputs
+
             except ControllerDisconnected:
                 self.handle_disconnect()
                 
@@ -86,6 +109,7 @@ class ControllerManager:
             self._controllers = []
 
         print("Controller disconnected")
+    
     def has_controller(self):
         return len(self._controllers) > 0
 
@@ -106,8 +130,6 @@ class ControllerManager:
                     return True
 
         return False
-
-
 
     def register(self, controller):
         self._controllers.append(controller)
