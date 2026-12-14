@@ -7,13 +7,13 @@ from interfaces.serial_display import SerialDisplay
 from interfaces.serial_telemetry import SerialTelemetry
 from interfaces.serial_motor import SerialMotor
 from telemetry.publisher import TelemetryPublisher
-from app_header import DisplayAppHeader
 import time
 import threading
 import argparse
 import queue
 import logging
 from logging_config import setup_logging
+from pyfiglet import Figlet
 
 logger = logging.getLogger("main")
 
@@ -43,7 +43,7 @@ logger = logging.getLogger("main")
 def process_display_updates(now):
     pass
 
-def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
+def serial_thread(state, lock, stop_event, config, refresh_rate = AppConfig.RPI_THREAD_SERIAL_REFRESH_RATE):
     serial_display = SerialDisplay()
     serial_telemetry = SerialTelemetry()
     serial_motor = SerialMotor()
@@ -96,7 +96,7 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = 0.02):
     serial_driver.close()
     logger.debug("Serial closed")
 
-def telemetry_thread(state, lock, stop_event, config, refresh_rate = 0.04):
+def telemetry_thread(state, lock, stop_event, config, refresh_rate = AppConfig.RPI_THREAD_TELEMETRY_REFRESH_RATE):
     telemetryPublisher = TelemetryPublisher()
     while not stop_event.is_set():
         time.sleep(refresh_rate)
@@ -106,7 +106,6 @@ def initialize(debug=None):
         debug = AppConfig.DEBUG
 
     setup_logging(
-        log_file="logs/main.log", 
         console_level=logging.DEBUG if debug else logging.INFO,
         log_to_file=True
     )
@@ -151,16 +150,17 @@ def initialize(debug=None):
             thread.join(timeout=5)
         logger.info("All threads stopped")
 
+def render_app_header():
+    figlet = Figlet(font='slant')
+    print(f"{figlet.renderText(AppConfig.RPI_APP_NAME)}\nversion: {AppConfig.RPI_VERSION}\n")
+
 def main():
     parser = argparse.ArgumentParser()
-
     parser.add_argument(
         "--debug", action="store_true", help="Enable debug logging",
     )
-
     args = parser.parse_args()
-
-    DisplayAppHeader("rpicar")
+    render_app_header()
     initialize(args.debug)   
 
 if __name__ == "__main__":

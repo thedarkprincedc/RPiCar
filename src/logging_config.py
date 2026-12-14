@@ -1,9 +1,10 @@
 from pathlib import Path
+import os
+from config import AppConfig
 import logging
 from logging.handlers import RotatingFileHandler
 
 def setup_logging(
-    log_file="logs/rover.log", 
     console_level=logging.INFO,
     log_to_file=False
 ):
@@ -25,13 +26,12 @@ def setup_logging(
 
     # Only log to file when explicitly enabled
     if log_to_file:
-        log_path = Path(log_file)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
+        Path(AppConfig.RPI_LOG_PATH).parent.mkdir(parents=True, exist_ok=True)
 
         file_handler = RotatingFileHandler(
-            filename=log_path,
-            maxBytes=5_000_000,
-            backupCount=3,
+            filename=AppConfig.RPI_LOG_PATH,
+            maxBytes=AppConfig.RPI_LOG_MAX_BYTES,
+            backupCount=AppConfig.RPI_LOG_BACKUP_COUNT,
             encoding="utf-8"
         )
 
