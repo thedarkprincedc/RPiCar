@@ -16,6 +16,7 @@ import logging
 from logging_config import setup_logging
 
 logger = logging.getLogger("main")
+import os
 
 # def imu_thread(state, lock, stop_event, config, refresh_rate = 0.1):
 #     last_imu = 0
@@ -108,8 +109,11 @@ def initialize(debug=False):
     state = State()
     lock = threading.Lock()
     stop_event = threading.Event()
+
+    # Initialize controller manager
     ctrlManager = ControllerManager(state, lock, stop_event)
-  
+
+    # Initialize and start threads for controller, serial, and telemetry management
     threads = [
         threading.Thread(
             target=ctrlManager.run,
@@ -141,8 +145,10 @@ def initialize(debug=False):
             ctrlManager.condition.notify_all()
         logger.info("Waiting for threads to stop...")
         for thread in threads:
-            thread.join(timeout=5)
+            thread.join(timeout=AppConfig.RPI_THREAD_JOIN_TIMEOUT)
         logger.info("All threads stopped")
+        logger.info("Process PID: %s", os.getpid())
+        logger.info("Active threads: %s", threading.enumerate())
 
 def render_app_header():
     figlet = Figlet(font='slant')

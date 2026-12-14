@@ -4,7 +4,7 @@ from inputs.transports import get_bus_type_name
 from inputs.controller_exceptions import ControllerDisconnected
 import copy
 import logging
-
+import hid
 logger = logging.getLogger("dualsense_controller")
 
 class DualSenseController(BaseController):
@@ -34,12 +34,6 @@ class DualSenseController(BaseController):
     @classmethod
     def scan(cls):
         controllers = []
-
-        try:
-            import hid
-        except ImportError:
-            logger.info("hid library not available")
-            return controllers
 
         for device_info in hid.enumerate():
             product = device_info.get("product_string", "")

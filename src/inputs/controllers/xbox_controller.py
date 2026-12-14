@@ -2,6 +2,7 @@ from inputs.controllers.base_controller import BaseController
 from inputs.controller_state import ControllerState
 from inputs.transports import get_bus_type_name
 import copy
+import hid
 import logging
 
 logger = logging.getLogger("xbox_controller")
@@ -31,12 +32,6 @@ class XboxController(BaseController):
     @classmethod
     def scan(cls):
         controllers = []
-
-        try:
-            import hid
-        except ImportError:
-            logger.info("hid library not available")
-            return controllers
 
         for device_info in hid.enumerate():
             product = device_info.get("product_string", "")

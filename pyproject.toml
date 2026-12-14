@@ -14,10 +14,10 @@ dependencies = [
     "aiortc",
     "opencv-python-headless",
     "btpy",
-    "dotenv",
+    "python-dotenv",
+    "pyfiglet",
     "picamera2; sys_platform == 'linux'",
-    "dbus_next; sys_platform == 'linux'",
-    "pyfiglet"
+    "dbus_next; sys_platform == 'linux'"
 ]
 
 [project.optional-dependencies]

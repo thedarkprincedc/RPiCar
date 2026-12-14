@@ -4,6 +4,7 @@ from inputs.transports import get_bus_type_name
 from inputs.controller_exceptions import ControllerDisconnected
 import copy
 import logging
+import hid
 
 logger = logging.getLogger("dualshock_controller")
 
@@ -34,12 +35,6 @@ class DualShockController(BaseController):
     @classmethod
     def scan(cls):
         controllers = []
-
-        try:
-            import hid
-        except ImportError:
-            logger.info("hid library not available")
-            return controllers
 
         for device_info in hid.enumerate():
             vendor_id = device_info.get("vendor_id", "")

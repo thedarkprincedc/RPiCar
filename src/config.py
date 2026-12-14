@@ -11,6 +11,7 @@ class AppConfig:
     RPI_PORT             = int(os.getenv("RPI_PORT", 5000))
     RPI_APP_NAME         = os.getenv("RPI_APP_NAME", "RPiCar")
     RPI_VERSION          = version(RPI_APP_NAME) or "unknown"
+    DEBUG                = os.getenv("DEBUG", "false").lower() == "true"
     
     # directories
     RPI_TEMPLATE_DIR     = os.getenv("RPI_TEMPLATE_DIR", "./src/web/templates")
@@ -22,6 +23,7 @@ class AppConfig:
     RPI_LOG_BACKUP_COUNT = int(os.getenv("RPI_LOG_BACKUP_COUNT", 3))
     
     # 
+    RPI_THREAD_JOIN_TIMEOUT                 = float(os.getenv("RPI_THREAD_JOIN_TIMEOUT", 5.0))
     RPI_THREAD_CONTROLLER_DISCOVERY_RATE    = float(os.getenv("RPI_CONTROLLER_DISCOVERY_RATE", 1.5))
     RPI_THREAD_CONTROLLER_INPUT_RATE        = float(os.getenv("RPI_CONTROLLER_INPUT_RATE", 0.02))
     RPI_THREAD_SERIAL_REFRESH_RATE          = float(os.getenv("RPI_SERIAL_REFRESH_RATE", 0.02))
@@ -33,7 +35,3 @@ class AppConfig:
     
     #
     RPI_MOTOR_CONTROLLER_TYPE               = os.getenv("RPI_MOTOR_CONTROLLER_TYPE", None)
-    
-    #
-    #DEBUG                                   = os.getenv("DEBUG", "false").lower() == "true"
-    DEBUG                                    = os.getenv("DEBUG", "false").lower() == "true"

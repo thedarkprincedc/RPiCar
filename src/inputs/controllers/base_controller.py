@@ -11,9 +11,9 @@ class BaseController(ABC):
         pass
 
     @abstractmethod
-    def update(self):
+    def disconnect(self):
         pass
 
     @abstractmethod
-    def disconnect(self):
+    def update(self):
         pass

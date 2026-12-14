@@ -6,7 +6,8 @@ from logging.handlers import RotatingFileHandler
 
 def setup_logging(
     console_level=logging.INFO,
-    log_to_file=False
+    log_to_file=False,
+    log_to_console=True
 ):
     logger = logging.getLogger()
     logger.setLevel(logging.DEBUG)
@@ -19,10 +20,11 @@ def setup_logging(
         return logger
     
     # Always log to console/stdout
-    console_handler = logging.StreamHandler()
-    console_handler.setLevel(console_level)
-    console_handler.setFormatter(formatter)
-    logger.addHandler(console_handler)
+    if log_to_console:
+        console_handler = logging.StreamHandler()
+        console_handler.setLevel(console_level)
+        console_handler.setFormatter(formatter)
+        logger.addHandler(console_handler)
 
     # Only log to file when explicitly enabled
     if log_to_file:

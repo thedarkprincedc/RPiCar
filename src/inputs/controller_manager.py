@@ -148,6 +148,7 @@ import logging
 from inputs.controller_exceptions import ControllerDisconnected
 from inputs.controllers.dualsense_controller import DualSenseController
 from inputs.controllers.dualshock_controller import DualShockController
+from inputs.controllers.xbox_controller import XboxController
 
 logger = logging.getLogger("controller_manager")
 
@@ -163,6 +164,7 @@ class ControllerManager:
         self.connected = False
 
         self._available_controllers = [
+            XboxController,
             DualShockController,
             DualSenseController,
         ]
