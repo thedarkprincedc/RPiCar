@@ -7,13 +7,13 @@ from interfaces.serial_display import SerialDisplay
 from interfaces.serial_telemetry import SerialTelemetry
 from interfaces.serial_motor import SerialMotor
 from telemetry.publisher import TelemetryPublisher
+from pyfiglet import Figlet
 import time
 import threading
 import argparse
 import queue
 import logging
 from logging_config import setup_logging
-from pyfiglet import Figlet
 
 logger = logging.getLogger("main")
 
@@ -43,16 +43,17 @@ logger = logging.getLogger("main")
 def process_display_updates(now):
     pass
 
-def serial_thread(state, lock, stop_event, config, refresh_rate = AppConfig.RPI_THREAD_SERIAL_REFRESH_RATE):
+def serial_thread(state, lock, stop_event, refresh_rate = AppConfig.RPI_THREAD_SERIAL_REFRESH_RATE):
+    logger.info("Starting serial thread")
     serial_display = SerialDisplay()
     serial_telemetry = SerialTelemetry()
     serial_motor = SerialMotor()
     serial_display.reset()
 
-    serial_driver = SerialDriverFactory.create(config.RPI_SERIAL_DRIVER)
+    serial_driver = SerialDriverFactory.create(AppConfig.RPI_SERIAL_DRIVER_PORT, AppConfig.RPI_SERIAL_DRIVER_BAUDRATE)
     logger.info(f"Created {serial_driver.__class__.__name__} Port: {serial_driver.port} Baudrate: {serial_driver.baudrate}")
 
-    motor_controller = MotorControllerFactory.create(config.RPI_MOTOR_CONTROLLER_TYPE)
+    motor_controller = MotorControllerFactory.create(AppConfig.RPI_MOTOR_CONTROLLER_TYPE)
     logger.info(f"Created MotorControllerType: {motor_controller.__class__.__name__}")
 
     #last_display = time.monotonic()
@@ -96,20 +97,13 @@ def serial_thread(state, lock, stop_event, config, refresh_rate = AppConfig.RPI_
     serial_driver.close()
     logger.debug("Serial closed")
 
-def telemetry_thread(state, lock, stop_event, config, refresh_rate = AppConfig.RPI_THREAD_TELEMETRY_REFRESH_RATE):
+def telemetry_thread(state, lock, stop_event, refresh_rate = AppConfig.RPI_THREAD_TELEMETRY_REFRESH_RATE):
+    logger.info("Starting telemetry thread")
     telemetryPublisher = TelemetryPublisher()
     while not stop_event.is_set():
         time.sleep(refresh_rate)
 
-def initialize(debug=None):
-    if debug is None:
-        debug = AppConfig.DEBUG
-
-    setup_logging(
-        console_level=logging.DEBUG if debug else logging.INFO,
-        log_to_file=True
-    )
-
+def initialize(debug=False):
     #serial_rx_queue = queue.Queue(maxsize=100)
     state = State()
     lock = threading.Lock()
@@ -123,12 +117,12 @@ def initialize(debug=None):
         ),
         threading.Thread(
             target=serial_thread, 
-            args=(state, lock, stop_event, AppConfig),
+            args=(state, lock, stop_event),
             name="serial-thread"
         ),
         threading.Thread(
             target=telemetry_thread, 
-            args=(state, lock, stop_event, AppConfig),
+            args=(state, lock, stop_event),
             name="telemetry-thread"
         )
     ]
@@ -157,9 +151,16 @@ def render_app_header():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--debug", action="store_true", help="Enable debug logging",
+        "--debug", 
+        action="store_true", 
+        default=AppConfig.DEBUG,
+        help="Enable debug logging",
     )
     args = parser.parse_args()
+    setup_logging(
+        console_level=logging.DEBUG if args.debug else logging.INFO,
+        log_to_file=True
+    )
     render_app_header()
     initialize(args.debug)   
 

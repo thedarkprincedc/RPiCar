@@ -1,6 +1,6 @@
 class State:
     def __init__(self):
-        #input state
+        # input state
         self.inputs = [None]
         
         # output state

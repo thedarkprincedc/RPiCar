@@ -4,32 +4,26 @@ import platform
 
 class SerialDriverFactory:
     @staticmethod
-    def create(driver_type: str | None = None, port: str = "/dev/serial0", baudrate: int = 115200):
-        if driver_type is None:
-            system = platform.system()
+    def create(
+        port: str = "/dev/serial0", 
+        baudrate: int = 115200
+    ):   
+        drivers = {
+            "real": SerialDriver,
+            "dummy": DummySerialDriver,
+        }
 
-            if system == "Linux":
-                driver_type = "real"
-            elif system in ("Windows", "Darwin"):
-                driver_type = "dummy"
-            else:
-                raise RuntimeError(
-                    f"Unsupported platform: {system}"
-                )
-
-        if driver_type == "real":
-            return SerialDriver(
-                port=port,
-                baudrate=baudrate,
-            )
-
-        if driver_type == "dummy":
-            return DummySerialDriver(
-                port=port,
-                baudrate=baudrate,
-            )
-
-        raise ValueError(
-            f"Unknown serial driver type: {driver_type}"
+        driver_type = (
+            "real" if platform.system() == "Linux"
+            else "dummy"
         )
+
+        try:
+            driver = drivers[driver_type]
+        except KeyError:
+            raise ValueError(
+                f"Unknown serial driver type: {driver_type}"
+            )
+
+        return driver(port=port, baudrate=baudrate)
     

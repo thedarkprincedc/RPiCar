@@ -273,7 +273,7 @@ class ControllerManager:
 
             controllers = controller_type.scan()
 
-            logger.info("Scanned %s", controller_type.__name__)
+            logger.debug("Scanned %s", controller_type.__name__)
 
             for controller in controllers:
                 if self._stop_event.is_set():
