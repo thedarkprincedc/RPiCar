@@ -1,8 +1,10 @@
 import errno
 import logging
 import platform
+import sys
 import threading
 import time
+from pathlib import Path
 import numpy as np
 
 logger = logging.getLogger("camera")
@@ -59,14 +61,25 @@ class PiCameraBackend(BaseCameraBackend):
     backend_name = "picamera2"
 
     def __init__(self, width: int = 1280, height: int = 720, fps: int = 30):
-        from picamera2 import Picamera2
+        try:
+            from picamera2 import Picamera2
+        except ModuleNotFoundError:
+            # Allow isolated venvs (without --system-site-packages) to still
+            # import Debian/Raspberry Pi OS's apt-installed picamera2 & libcamera.
+            dist_packages = "/usr/lib/python3/dist-packages"
+            if Path(dist_packages).is_dir() and dist_packages not in sys.path:
+                sys.path.append(dist_packages)
+            from picamera2 import Picamera2
 
         self.camera = Picamera2()
         config = self.camera.create_video_configuration(
             main={"size": (width, height), "format": "RGB888"}
         )
         self.camera.configure(config)
-        self.camera.set_controls({"FrameRate": fps})
+        try:
+            self.camera.set_controls({"FrameRate": fps})
+        except Exception as exc:
+            logger.debug("Could not set PiCamera2 FrameRate=%s: %s", fps, exc)
         self.camera.start()
 
     def read_rgb(self) -> np.ndarray:
