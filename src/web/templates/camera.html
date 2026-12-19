@@ -20,17 +20,18 @@
         }
         .video-hud {
             position: absolute;
-            top: 10px;
-            left: 12px;
+            top: 8px;
+            left: 10px;
             z-index: 2;
-            padding: 6px 10px;
+            width: auto;
+            height: auto;
+            padding: 4px 8px;
             border-radius: 6px;
-            background: rgba(15, 23, 42, 0.65);
-            backdrop-filter: blur(4px);
+            background: rgba(15, 23, 42, 0.55);
             color: #f8fafc;
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.78rem;
-            line-height: 1.45;
+            font-size: 0.72rem;
+            line-height: 1.35;
             pointer-events: none;
         }
     </style>
@@ -47,22 +48,24 @@
 
         <div class="row g-4">
             <div class="col-lg-8">
-                <div class="ratio ratio-16x9 bg-dark rounded overflow-hidden shadow-sm position-relative">
+                <div class="position-relative rounded overflow-hidden shadow-sm">
                     <div id="video-hud" class="video-hud">
                         <div>Speed: <span id="hud-speed">0%</span> | Battery: <span id="hud-battery">--</span></div>
                         <div>Input: <span id="hud-source">none</span> | Mode: <span id="hud-mode">--</span> | FPS: <span id="hud-fps">--</span></div>
                     </div>
-                    <div id="video-placeholder"
-                        class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center text-secondary">
-                        <div id="video-spinner" class="spinner-border mb-3" role="status"></div>
-                        <span id="video-status">Connecting to camera...</span>
+                    <div class="ratio ratio-16x9 bg-dark">
+                        <div id="video-placeholder"
+                            class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center text-secondary">
+                            <div id="video-spinner" class="spinner-border mb-3" role="status"></div>
+                            <span id="video-status">Connecting to camera...</span>
+                        </div>
+                        <video id="video"
+                            class="w-100 h-100 d-none"
+                            autoplay
+                            muted
+                            playsinline>
+                        </video>
                     </div>
-                    <video id="video"
-                        class="w-100 h-100 d-none"
-                        autoplay
-                        muted
-                        playsinline>
-                    </video>
                 </div>
             </div>
 

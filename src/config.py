@@ -18,14 +18,21 @@ def _resolve_version(package_name: str) -> str:
     return "0.1.0-dev"
 
 
-def _resolve_path(env_var: str, default: Path) -> Path:
+def _resolve_web_dir(env_var: str, subdir: str) -> Path:
     raw = os.getenv(env_var)
-    if not raw:
-        return default
-    path = Path(raw)
-    if not path.is_absolute():
-        return (PROJECT_ROOT / path).resolve()
-    return path
+    if raw:
+        path = Path(raw)
+        return path if path.is_absolute() else (PROJECT_ROOT / path).resolve()
+
+    pkg_dir = SRC_DIR / "web" / subdir
+    if pkg_dir.exists():
+        return pkg_dir
+
+    cwd_dir = Path.cwd() / "src" / "web" / subdir
+    if cwd_dir.exists():
+        return cwd_dir
+
+    return pkg_dir
 
 
 class AppConfig:
@@ -40,11 +47,16 @@ class AppConfig:
     RPI_WEB_ENABLED = os.getenv("RPI_WEB_ENABLED", "true").lower() == "true"
 
     # Directories
-    RPI_TEMPLATE_DIR = _resolve_path("RPI_TEMPLATE_DIR", SRC_DIR / "web" / "templates")
-    RPI_STATIC_DIR = _resolve_path("RPI_STATIC_DIR", SRC_DIR / "web" / "static")
+    RPI_TEMPLATE_DIR = _resolve_web_dir("RPI_TEMPLATE_DIR", "templates")
+    RPI_STATIC_DIR = _resolve_web_dir("RPI_STATIC_DIR", "static")
 
     # Logging
-    RPI_LOG_PATH = _resolve_path("RPI_LOG_PATH", PROJECT_ROOT / "logs" / "rpicar.log")
+    _raw_log_path = os.getenv("RPI_LOG_PATH")
+    RPI_LOG_PATH = (
+        Path(_raw_log_path)
+        if _raw_log_path
+        else (Path.cwd() / "logs" / "rpicar.log")
+    )
     RPI_LOG_MAX_BYTES = int(os.getenv("RPI_LOG_MAX_BYTES", 25_000_000))
     RPI_LOG_BACKUP_COUNT = int(os.getenv("RPI_LOG_BACKUP_COUNT", 3))
 

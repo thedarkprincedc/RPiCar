@@ -47,6 +47,9 @@ py-modules = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+web = ["templates/*.html", "static/js/*.js", "static/*/*"]
+
 [tool.poe.tasks]
 run = "python src/main.py"
 sync = "./scripts/sync.sh"

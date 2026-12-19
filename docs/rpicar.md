@@ -2,8 +2,8 @@
 
 Create/Activate Virtual Environment (Development)
 ```bash
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 ```
 Deactivate Virtual Environment
 ```bash
