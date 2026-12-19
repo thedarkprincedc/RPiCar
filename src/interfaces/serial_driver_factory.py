@@ -1,29 +1,29 @@
-from interfaces.serial_driver import SerialDriver
-from interfaces.dummy_serial_driver import DummySerialDriver
 import platform
 
-class SerialDriverFactory:
-    @staticmethod
-    def create(
-        port: str = "/dev/serial0", 
-        baudrate: int = 115200
-    ):   
-        drivers = {
-            "real": SerialDriver,
-            "dummy": DummySerialDriver,
-        }
+from interfaces.dummy_serial_driver import DummySerialDriver
+from interfaces.serial_driver import SerialDriver
 
-        driver_type = (
-            "real" if platform.system() == "Linux"
-            else "dummy"
-        )
+
+class SerialDriverFactory:
+    DRIVERS = {
+        "real": SerialDriver,
+        "dummy": DummySerialDriver,
+    }
+
+    @classmethod
+    def create(
+        cls,
+        port: str = "/dev/serial0",
+        baudrate: int = 115200,
+        driver_type: str = "auto",
+    ):
+        mode = (driver_type or "auto").lower()
+        if mode == "auto":
+            mode = "real" if platform.system() == "Linux" else "dummy"
 
         try:
-            driver = drivers[driver_type]
-        except KeyError:
-            raise ValueError(
-                f"Unknown serial driver type: {driver_type}"
-            )
+            driver_cls = cls.DRIVERS[mode]
+        except KeyError as exc:
+            raise ValueError(f"Unknown serial driver type: {mode}") from exc
 
-        return driver(port=port, baudrate=baudrate)
-    
+        return driver_cls(port=port, baudrate=baudrate)

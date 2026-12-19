@@ -1,37 +1,54 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "rpicar"
-version = "0.1.0"
-description = "Remote control car software for Raspberry Pi using an waveshare rover chasis."
+version = "0.2.0"
+description = "Unified remote control car software for Raspberry Pi using a Waveshare Rover chassis."
 readme = "readme.md"
+requires-python = ">=3.10"
 
 dependencies = [
     "hidapi>=0.14.0",
     "pyserial",
-    "flask",
-    "flask-socketio",
-    "flask-cors",
     "aiohttp",
     "aiortc",
-    "opencv-python-headless",
-    "btpy",
+    "numpy",
     "python-dotenv",
-    "pyfiglet",
-    "picamera2; sys_platform == 'linux'",
-    "dbus_next; sys_platform == 'linux'"
 ]
 
 [project.optional-dependencies]
+bluetooth = [
+    "dbus-next; sys_platform == 'linux'",
+]
 dev = [
-    "pytest"
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
 ]
 
 [project.scripts]
 rpicar = "main:main"
-rpiweb = "server:main"
-rpible = "ble:main"
+rpiweb = "main:main"
+rpible = "bluetooth.manager:run_cli"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = [
+    "main",
+    "server",
+    "config",
+    "state",
+    "telemetry_state",
+    "logging_config",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.poe.tasks]
-dev = "source .venv/Scripts/activate"
 run = "python src/main.py"
-sync = "./sync.sh"
+sync = "./scripts/sync.sh"
 watch = "watchfiles 'poe sync' src"
+test = "pytest -v"

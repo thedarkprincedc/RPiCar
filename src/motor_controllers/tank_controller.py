@@ -1,24 +1,17 @@
 from motor_controllers.base_motor_controller import BaseMotorController
 
-class MotorTankController(BaseMotorController):
-    def __init__(self):
-        self.left = 0
-        self.right = 0
 
-    def apply_deadzone(self, value, deadzone=0.1):
-        if abs(value) < deadzone:
-            return 0
-        return value
+class MotorTankController(BaseMotorController):
+    """Dual-stick tank drive (left stick Y = left track, right stick Y = right track)."""
 
     def process_controller_input(self, controller):
-        left = controller["sticks"]["ly"]
-        right = controller["sticks"]["ry"]
+        left = -self._get(controller, "ly")   # up on stick is negative
+        right = -self._get(controller, "ry")  # up on stick is negative
 
-        # Clamp to -1.0 -> 1.0
-        left = max(-1, min(1, left))
-        right = max(-1, min(1, right))
+        self.left = self.clamp(self.apply_deadzone(left))
+        self.right = self.clamp(self.apply_deadzone(right))
 
         return {
-            "left": left,
-            "right": right
+            "left": self.left,
+            "right": self.right,
         }

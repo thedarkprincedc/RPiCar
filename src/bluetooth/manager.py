@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -8,6 +9,7 @@ from dbus_next.message import Message
 from dbus_next.service import ServiceInterface, method
 from dbus_next.constants import MessageType
 
+logger = logging.getLogger("bluetooth.manager")
 
 BLUEZ_SERVICE = "org.bluez"
 ADAPTER = "/org/bluez/hci0"
@@ -17,6 +19,7 @@ ADAPTER_INTERFACE = "org.bluez.Adapter1"
 AGENT_INTERFACE = "org.bluez.Agent1"
 AGENT_MANAGER_INTERFACE = "org.bluez.AgentManager1"
 OBJECT_MANAGER_INTERFACE = "org.freedesktop.DBus.ObjectManager"
+PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties"
 
 AGENT_PATH = "/com/rpicar/bluetooth/agent"
 
@@ -72,7 +75,7 @@ class PairingAgent(ServiceInterface):
         device: "o",
         pincode: "s",
     ):
-        print(f"Bluetooth PIN: {pincode}")
+        logger.info("Bluetooth PIN for %s: %s", device, pincode)
 
     @method()
     def RequestPasskey(self, device: "o") -> "u":
@@ -85,10 +88,7 @@ class PairingAgent(ServiceInterface):
         passkey: "u",
         entered: "q",
     ):
-        print(
-            f"Bluetooth passkey: "
-            f"{passkey:06d}"
-        )
+        logger.info("Bluetooth passkey for %s: %06d", device, passkey)
 
     @method()
     def RequestConfirmation(
@@ -96,20 +96,14 @@ class PairingAgent(ServiceInterface):
         device: "o",
         passkey: "u",
     ):
-        print(
-            f"Bluetooth confirmation "
-            f"requested: {passkey:06d}"
-        )
+        logger.info("Bluetooth confirmation requested for %s: %06d", device, passkey)
 
     @method()
     def RequestAuthorization(
         self,
         device: "o",
     ):
-        print(
-            f"Bluetooth authorization requested: "
-            f"{device}"
-        )
+        logger.info("Bluetooth authorization requested: %s", device)
 
     @method()
     def AuthorizeService(
@@ -117,14 +111,11 @@ class PairingAgent(ServiceInterface):
         device: "o",
         uuid: "s",
     ):
-        print(
-            f"Bluetooth service authorization: "
-            f"{uuid}"
-        )
+        logger.info("Bluetooth service authorization for %s: %s", device, uuid)
 
     @method()
     def Cancel(self):
-        print("Bluetooth pairing cancelled")
+        logger.info("Bluetooth pairing cancelled")
 
 
 class BluetoothManager:
@@ -211,10 +202,10 @@ class BluetoothManager:
 
                 self.devices[path] = device
 
-                print(
-                    f"Bluetooth device found: "
-                    f"{device.name} "
-                    f"{device.address}"
+                logger.info(
+                    "Bluetooth device found: %s %s",
+                    device.name,
+                    device.address,
                 )
 
         elif message.member == "InterfacesRemoved":
@@ -414,11 +405,10 @@ class BluetoothManager:
                 path="/org/bluez",
                 interface=AGENT_MANAGER_INTERFACE,
                 member="RegisterAgent",
-                signature="osa{sv}",
+                signature="os",
                 body=[
                     AGENT_PATH,
                     "NoInputNoOutput",
-                    {},
                 ],
             )
         )
@@ -436,7 +426,7 @@ class BluetoothManager:
             )
         )
 
-        print("Bluetooth pairing agent registered")
+        logger.info("Bluetooth pairing agent registered")
 
     # ---------------------------------------------------------
     # Pair
@@ -457,11 +447,7 @@ class BluetoothManager:
                 f"{address}"
             )
 
-        print(
-            f"Pairing with "
-            f"{device.name} "
-            f"{device.address}"
-        )
+        logger.info("Pairing with %s %s", device.name, device.address)
 
         reply = await self.bus.call(
             Message(
@@ -485,6 +471,43 @@ class BluetoothManager:
         )
 
     # ---------------------------------------------------------
+    # Trust
+    # ---------------------------------------------------------
+
+    async def trust(
+        self,
+        address: str,
+        trusted: bool = True,
+    ):
+        device = await self.get_device(address)
+
+        if not device:
+            raise RuntimeError(f"Bluetooth device not found: {address}")
+
+        logger.info("Setting trusted=%s for %s %s", trusted, device.name, device.address)
+
+        reply = await self.bus.call(
+            Message(
+                destination=BLUEZ_SERVICE,
+                path=device.path,
+                interface=PROPERTIES_INTERFACE,
+                member="Set",
+                signature="ssv",
+                body=[
+                    DEVICE_INTERFACE,
+                    "Trusted",
+                    Variant("b", trusted),
+                ],
+            )
+        )
+
+        if reply.error_name:
+            raise RuntimeError(f"Trust failed: {reply.error_name}")
+
+        await self.refresh_devices()
+        return await self.get_device(address)
+
+    # ---------------------------------------------------------
     # Connect
     # ---------------------------------------------------------
 
@@ -503,11 +526,7 @@ class BluetoothManager:
                 f"{address}"
             )
 
-        print(
-            f"Connecting to "
-            f"{device.name} "
-            f"{device.address}"
-        )
+        logger.info("Connecting to %s %s", device.name, device.address)
 
         reply = await self.bus.call(
             Message(
@@ -656,5 +675,9 @@ async def main():
         await bluetooth.close()
 
 
-if __name__ == "__main__":
+def run_cli():
     asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run_cli()

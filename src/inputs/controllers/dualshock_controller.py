@@ -1,185 +1,131 @@
-from inputs.controllers.base_controller import BaseController
-from inputs.controller_state import ControllerState
-from inputs.transports import get_bus_type_name
-from inputs.controller_exceptions import ControllerDisconnected
-import copy
 import logging
+import time
 import hid
+
+from inputs.controller_exceptions import ControllerDisconnected
+from inputs.controller_state import ControllerState
+from inputs.controllers.base_controller import BaseController
+from inputs.transports import get_bus_type_name
 
 logger = logging.getLogger("dualshock_controller")
 
+SONY_VENDOR_ID = 0x054C
+DUALSHOCK4_PIDS = {0x05C4, 0x09CC}  # DS4 v1 & v2
+
+
 class DualShockController(BaseController):
-    def __init__(self, device_info):
-        super().__init__()
+    def __init__(self, device_info: dict):
+        super().__init__(dead_zone=10, center=128)
         self.device_info = device_info
         self.device = None
-        self.transport = get_bus_type_name(device_info["bus_type"])
-        self.connected = False
-        self.dead_zone = 10     # tune this (usually 5-15)
-        self.center = 128       # DS4 sticks rest near 128
+        self.transport = get_bus_type_name(device_info.get("bus_type", 0))
         self.transports = {
             "BLUETOOTH": {
-                "parser": self.parse_bluetooth, 
-                "report_size": 64
+                "parser": self.parse_bluetooth,
+                "report_size": 78,
             },
             "USB": {
                 "parser": self.parse_usb,
-                "report_size": 64
-            }
+                "report_size": 64,
+            },
         }
-        config = self.transports[self.transport.upper()]
+        config = self.transports.get(self.transport.upper(), self.transports["USB"])
         self.parser = config["parser"]
         self.report_size = config["report_size"]
-        self._state = ControllerState()
 
     @classmethod
-    def scan(cls):
+    def scan(cls) -> list["DualShockController"]:
         controllers = []
-
         for device_info in hid.enumerate():
-            vendor_id = device_info.get("vendor_id", "")
-            product_id = device_info.get("product_id", "")
-            if(vendor_id == 1356 or product_id == 2508):
-                controllers.append(
-                    cls(device_info)
-                )
-
+            vendor_id = device_info.get("vendor_id")
+            product_id = device_info.get("product_id")
+            if vendor_id == SONY_VENDOR_ID and product_id in DUALSHOCK4_PIDS:
+                controllers.append(cls(device_info))
         return controllers
 
-    def is_connected(self):
-        return self.connected
-
-    def connect(self):
+    def connect(self) -> bool:
         try:
-            import hid
-            self.device = hid.device()      
-            
-            logger.debug(", ".join([
-                f"serial_number: {self.device_info["serial_number"]}",
-                f"vid: {self.device_info["vendor_id"]}",
-                f"pid: {self.device_info["product_id"]}"
-            ]))
-                  
+            self.device = hid.device()
+            logger.debug(
+                "Connecting DualShock: serial_number=%s, vid=%s, pid=%s",
+                self.device_info.get("serial_number"),
+                self.device_info.get("vendor_id"),
+                self.device_info.get("product_id"),
+            )
             self.device.open_path(self.device_info["path"])
             self.connected = True
-            self._state.connected = True
+            self._state = ControllerState(connected=True, timestamp=time.monotonic())
             return True
-        except Exception as e:
-            logger.error(f"DualShock connection failed: {e}")
+        except Exception as exc:
+            logger.error("DualShock connection failed: %s", exc)
+            self.disconnect()
             return False
 
-    def disconnect(self):
+    def disconnect(self) -> None:
         if self.device:
             try:
                 self.device.close()
-            except Exception as e:
-                logger.warning("Error closing DualSense: %s", e)
-
+            except Exception as exc:
+                logger.warning("Error closing DualShock: %s", exc)
         self.device = None
         self.connected = False
+        self._state = ControllerState(connected=False, timestamp=0.0)
 
-    def applyDeadZone(self, value):
-        diff = value - self.center
-
-        if (abs(diff) < self.dead_zone):
-            return 0;  # inside dead zone -> zero
-
-        # Normalize to -1 to 1 range outside dead zone
-        if(diff > 0):
-            return (diff - self.dead_zone) / (127 - self.dead_zone)
-        else:
-            return (diff + self.dead_zone) / (127 - self.dead_zone)
-        
-    def update(self):
-        # if not self.device:
-        #     return None
+    def update(self) -> ControllerState:
+        if not self.device:
+            raise ControllerDisconnected("DualShock device is not open")
         try:
-            data = self.device.read(self.report_size)
+            data = self.device.read(self.report_size, 50)
+        except Exception as exc:
+            raise ControllerDisconnected("DualShock disconnected") from exc
+
+        if data:
             self._state = self.parser(data)
-            return True
-        except Exception:
-            raise ControllerDisconnected("Controller disconnected")
-            #self.disconnect()
-            #logger.warning("DualSense disconnected")
-            #return False
+        else:
+            self._state.timestamp = time.monotonic()
 
-    def get_state(self):
-        return copy.copy(self._state)
+        return self._state
 
-    def parse_bluetooth(self, data):
-        return {
-            # analog
-            "lx": self.applyDeadZone(data[1]), 
-            "ly": self.applyDeadZone(data[2]),
-            "rx": self.applyDeadZone(data[3]), 
-            "ry": self.applyDeadZone(data[4]),
+    def _parse_standard(self, data: list[int] | bytes, offset: int = 0) -> ControllerState:
+        now = time.monotonic()
+        if len(data) < offset + 10:
+            return ControllerState(connected=True, timestamp=now)
 
-            # buttons
-            "square":     bool(data[5] & 0x10),
-            "cross":      bool(data[5] & 0x20),
-            "circle":     bool(data[5] & 0x40),
-            "triangle":   bool(data[5] & 0x80),
+        b0 = data[offset + 5]
+        b1 = data[offset + 6]
+        b2 = data[offset + 7]
+        dpad = b0 & 0x0F
 
-            "l1":         bool(data[6] & 0x01),
-            "r1":         bool(data[6] & 0x02),
-            "l2digital":  bool(data[6] & 0x04),
-            "r2digital":  bool(data[6] & 0x08),
+        return ControllerState(
+            lx=self.apply_deadzone_uint8(data[offset + 1]),
+            ly=self.apply_deadzone_uint8(data[offset + 2]),
+            rx=self.apply_deadzone_uint8(data[offset + 3]),
+            ry=self.apply_deadzone_uint8(data[offset + 4]),
+            l2=round(data[offset + 8] / 255.0, 3),
+            r2=round(data[offset + 9] / 255.0, 3),
+            dpad_up=dpad in (0, 1, 7),
+            dpad_right=dpad in (1, 2, 3),
+            dpad_down=dpad in (3, 4, 5),
+            dpad_left=dpad in (5, 6, 7),
+            x=bool(b0 & 0x10),  # Square
+            a=bool(b0 & 0x20),  # Cross
+            b=bool(b0 & 0x40),  # Circle
+            y=bool(b0 & 0x80),  # Triangle
+            l1=bool(b1 & 0x01),
+            r1=bool(b1 & 0x02),
+            share=bool(b1 & 0x10),
+            options=bool(b1 & 0x20),
+            l3=bool(b1 & 0x40),
+            r3=bool(b1 & 0x80),
+            home=bool(b2 & 0x01),
+            connected=True,
+            timestamp=now,
+        )
 
-            "options":    bool(data[6] & 0x20),
-            "create":     bool(data[6] & 0x10),
-            "l3":         bool(data[6] & 0x40),
-            "r3":         bool(data[6] & 0x80),
+    def parse_bluetooth(self, data: list[int] | bytes) -> ControllerState:
+        # DS4 BT extended report 0x11 has a 2-byte header shift relative to 0x01
+        offset = 2 if (data and data[0] == 0x11) else 0
+        return self._parse_standard(data, offset=offset)
 
-            "ps":         bool(data[7] & 0x01),
-            "touchpad":   bool(data[7] & 0x02),
-        }
-    
-    def parse_usb(self, data):
-        return {
-            # analog
-            "lx": self.applyDeadZone(data[1]), 
-            "ly": self.applyDeadZone(data[2]),
-            "rx": self.applyDeadZone(data[3]), 
-            "ry": self.applyDeadZone(data[4]),
-
-            # analog trigger
-            "l2": data[8], 
-            "r2": data[9],
-
-            # buttons
-            "square":     bool(data[5] & 0x10),
-            "cross":      bool(data[5] & 0x20),
-            "circle":     bool(data[5] & 0x40),
-            "triangle":   bool(data[5] & 0x80),
-
-            "l1":         bool(data[6] & 0x01),
-            "r1":         bool(data[6] & 0x02),
-            "l2digital":  bool(data[6] & 0x04),
-            "r2digital":  bool(data[6] & 0x08),
-
-            "options":    bool(data[6] & 0x20),
-            "create":     bool(data[6] & 0x10),
-            "l3":         bool(data[6] & 0x40),
-            "r3":         bool(data[6] & 0x80),
-
-            "ps":         bool(data[7] & 0x01),
-            "touchpad":   bool(data[7] & 0x02),
-
-            # "dpad": {
-            #     "direction" : PS4_D_PAD_MAP[dpad]
-            # },
-        }
-
-
-
-# PS4_D_PAD_MAP = {
-#     8: 'neutral',
-#     0: 'up',
-#     1: 'upRight',
-#     2: 'right',
-#     3: 'downRight',
-#     4: 'down',
-#     5: 'downLeft',
-#     6: 'left',
-#     7: 'upLeft'
-# }
+    def parse_usb(self, data: list[int] | bytes) -> ControllerState:
+        return self._parse_standard(data, offset=0)

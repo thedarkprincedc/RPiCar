@@ -8,3 +8,5 @@ venv
 *.egg-info/
 build/
 logs/
+.env
+.pytest_cache/
