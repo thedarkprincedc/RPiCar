@@ -5,7 +5,7 @@ from web.camera import Camera
 
 
 class CameraTrack(VideoStreamTrack):
-    """WebRTC video track streaming raw RGB frames from shared Camera."""
+    """WebRTC video track streaming zero-copy frames directly in the camera's pixel format."""
 
     def __init__(self, camera: Camera, state=None, lock=None):
         super().__init__()
@@ -17,7 +17,7 @@ class CameraTrack(VideoStreamTrack):
         pts, time_base = await self.next_timestamp()
         frame = self.camera.read()
 
-        video = VideoFrame.from_ndarray(frame, format="rgb24")
+        video = VideoFrame.from_ndarray(frame, format=self.camera.pixel_format)
         video.pts = pts
         video.time_base = time_base
         return video

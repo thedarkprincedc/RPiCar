@@ -90,3 +90,4 @@ class AppConfig:
     RPI_CAMERA_WIDTH = int(os.getenv("RPI_CAMERA_WIDTH", 1280))
     RPI_CAMERA_HEIGHT = int(os.getenv("RPI_CAMERA_HEIGHT", 720))
     RPI_CAMERA_FPS = int(os.getenv("RPI_CAMERA_FPS", 30))
+    RPI_CAMERA_GRAYSCALE = os.getenv("RPI_CAMERA_GRAYSCALE", "false").lower() == "true"

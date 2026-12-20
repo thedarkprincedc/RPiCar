@@ -12,9 +12,14 @@ logger = logging.getLogger("camera")
 
 class BaseCameraBackend:
     backend_name = "base"
+    pixel_format = "rgb24"
+
+    def read_frame(self) -> np.ndarray:
+        raise NotImplementedError
 
     def read_rgb(self) -> np.ndarray:
-        raise NotImplementedError
+        """Backwards-compatible alias for read_frame()."""
+        return self.read_frame()
 
     def close(self) -> None:
         pass
@@ -24,14 +29,16 @@ class DummyCameraBackend(BaseCameraBackend):
     """Synthetic animated RGB test-pattern camera (pure NumPy, no hardware required)."""
 
     backend_name = "dummy"
+    pixel_format = "rgb24"
 
-    def __init__(self, width: int = 1280, height: int = 720, fps: int = 30):
+    def __init__(self, width: int = 1280, height: int = 720, fps: int = 30, grayscale: bool = False):
         self.width = width
         self.height = height
         self.fps = max(1, fps)
+        self.grayscale = grayscale
         self._frame_count = 0
 
-    def read_rgb(self) -> np.ndarray:
+    def read_frame(self) -> np.ndarray:
         frame = np.empty((self.height, self.width, 3), dtype=np.uint8)
         frame[:, :] = (24, 28, 36)
 
@@ -49,18 +56,20 @@ class DummyCameraBackend(BaseCameraBackend):
         x = (self._frame_count * 8) % max(1, self.width - bar_w)
         y0 = max(0, self.height - 24)
         y1 = max(y0 + 1, self.height - 8)
-        frame[y0:y1, x : x + bar_w] = (56, 189, 248)
+        bar_color = (200, 200, 200) if self.grayscale else (56, 189, 248)
+        frame[y0:y1, x : x + bar_w] = bar_color
 
         self._frame_count += 1
         return frame
 
 
 class PiCameraBackend(BaseCameraBackend):
-    """Raspberry Pi CSI camera backend via system python3-picamera2 (lazy-imported)."""
+    """Raspberry Pi CSI camera backend outputting native YUV420 directly from ISP."""
 
     backend_name = "picamera2"
+    pixel_format = "yuv420p"
 
-    def __init__(self, width: int = 1280, height: int = 720, fps: int = 30):
+    def __init__(self, width: int = 1280, height: int = 720, fps: int = 30, grayscale: bool = False):
         try:
             from picamera2 import Picamera2
         except ModuleNotFoundError:
@@ -73,16 +82,21 @@ class PiCameraBackend(BaseCameraBackend):
 
         self.camera = Picamera2()
         config = self.camera.create_video_configuration(
-            main={"size": (width, height), "format": "RGB888"}
+            main={"size": (width, height), "format": "YUV420"}
         )
         self.camera.configure(config)
+
+        controls = {"FrameRate": fps}
+        if grayscale:
+            controls["Saturation"] = 0.0
         try:
-            self.camera.set_controls({"FrameRate": fps})
+            self.camera.set_controls(controls)
         except Exception as exc:
-            logger.debug("Could not set PiCamera2 FrameRate=%s: %s", fps, exc)
+            logger.debug("Could not apply PiCamera2 controls %s: %s", controls, exc)
+
         self.camera.start()
 
-    def read_rgb(self) -> np.ndarray:
+    def read_frame(self) -> np.ndarray:
         frame = self.camera.capture_array()
         if frame is None:
             raise RuntimeError("Failed to read frame from PiCamera2")
@@ -96,13 +110,22 @@ class PiCameraBackend(BaseCameraBackend):
 
 
 class AVCameraBackend(BaseCameraBackend):
-    """Cross-platform webcam capture via PyAV/FFmpeg (avfoundation, v4l2, dshow)."""
+    """Cross-platform webcam capture via PyAV/FFmpeg outputting YUV420 directly."""
 
     backend_name = "av"
+    pixel_format = "yuv420p"
 
-    def __init__(self, device: int = 0, width: int = 1280, height: int = 720, fps: int = 30):
+    def __init__(
+        self,
+        device: int = 0,
+        width: int = 1280,
+        height: int = 720,
+        fps: int = 30,
+        grayscale: bool = False,
+    ):
         import av
 
+        self.grayscale = grayscale
         system = platform.system()
         if system == "Darwin":
             fmt = "avfoundation"
@@ -146,7 +169,7 @@ class AVCameraBackend(BaseCameraBackend):
         self._av = av
         self._stream = self.container.streams.video[0]
 
-    def read_rgb(self, timeout: float = 2.0) -> np.ndarray:
+    def read_frame(self, timeout: float = 2.0) -> np.ndarray:
         if self.container is None:
             raise RuntimeError("PyAV camera is closed")
 
@@ -154,7 +177,12 @@ class AVCameraBackend(BaseCameraBackend):
         while True:
             try:
                 frame = next(self.container.decode(self._stream))
-                return frame.to_ndarray(format="rgb24")
+                arr = frame.to_ndarray(format="yuv420p")
+                if getattr(self, "grayscale", False):
+                    # Neutralize U/V chroma planes (bottom 1/3 of planar YUV420)
+                    y_rows = (arr.shape[0] * 2) // 3
+                    arr[y_rows:] = 128
+                return arr
             except Exception as exc:
                 is_eagain = isinstance(exc, BlockingIOError) or (
                     isinstance(exc, self._av.FFmpegError)
@@ -175,11 +203,12 @@ class AVCameraBackend(BaseCameraBackend):
 
 
 class Camera:
-    """Thread-safe background frame grabber shared cleanly across WebRTC viewers."""
+    """Thread-safe zero-copy background frame grabber shared across WebRTC viewers."""
 
     def __init__(self, backend: BaseCameraBackend, fps: int = 30):
         self._backend = backend
         self.backend_name = backend.backend_name
+        self.pixel_format = backend.pixel_format
         self.target_fps = max(1, fps)
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -191,7 +220,7 @@ class Camera:
             return
         self._stop_event.clear()
         try:
-            self._latest_frame = self._backend.read_rgb()
+            self._latest_frame = self._backend.read_frame()
         except Exception:
             logger.exception("Initial camera capture failed")
 
@@ -207,7 +236,7 @@ class Camera:
         while not self._stop_event.is_set():
             started = time.monotonic()
             try:
-                frame = self._backend.read_rgb()
+                frame = self._backend.read_frame()
                 with self._lock:
                     self._latest_frame = frame
             except Exception:
@@ -221,10 +250,12 @@ class Camera:
                 self._stop_event.wait(remaining)
 
     def read(self) -> np.ndarray:
+        """Return latest frame without copying (callers must treat frame as read-only)."""
         with self._lock:
-            if self._latest_frame is not None:
-                return self._latest_frame.copy()
-        return self._backend.read_rgb()
+            frame = self._latest_frame
+        if frame is not None:
+            return frame
+        return self._backend.read_frame()
 
     def close(self) -> None:
         self._stop_event.set()
@@ -239,6 +270,7 @@ def create_camera(
     width: int = 1280,
     height: int = 720,
     fps: int = 30,
+    grayscale: bool = False,
 ) -> Camera:
     mode = (backend or "auto").lower()
     if mode == "opencv":
@@ -246,18 +278,26 @@ def create_camera(
         mode = "av"
 
     if mode == "dummy":
-        cam = Camera(DummyCameraBackend(width=width, height=height, fps=fps), fps=fps)
+        cam = Camera(
+            DummyCameraBackend(width=width, height=height, fps=fps, grayscale=grayscale),
+            fps=fps,
+        )
         cam.start()
         return cam
 
     if mode == "picamera2":
-        cam = Camera(PiCameraBackend(width=width, height=height, fps=fps), fps=fps)
+        cam = Camera(
+            PiCameraBackend(width=width, height=height, fps=fps, grayscale=grayscale),
+            fps=fps,
+        )
         cam.start()
         return cam
 
     if mode == "av":
         cam = Camera(
-            AVCameraBackend(device=device, width=width, height=height, fps=fps),
+            AVCameraBackend(
+                device=device, width=width, height=height, fps=fps, grayscale=grayscale
+            ),
             fps=fps,
         )
         cam.start()
@@ -269,23 +309,31 @@ def create_camera(
     # Auto mode: prefer PiCamera2 on Linux, then PyAV webcam, then graceful Dummy fallback
     if platform.system() == "Linux":
         try:
-            cam = Camera(PiCameraBackend(width=width, height=height, fps=fps), fps=fps)
+            cam = Camera(
+                PiCameraBackend(width=width, height=height, fps=fps, grayscale=grayscale),
+                fps=fps,
+            )
             cam.start()
-            logger.info("Initialized PiCamera2 backend")
+            logger.info("Initialized PiCamera2 backend (YUV420, grayscale=%s)", grayscale)
             return cam
         except Exception as exc:
             logger.info("PiCamera2 unavailable (%s); trying PyAV", exc)
 
     try:
         cam = Camera(
-            AVCameraBackend(device=device, width=width, height=height, fps=fps),
+            AVCameraBackend(
+                device=device, width=width, height=height, fps=fps, grayscale=grayscale
+            ),
             fps=fps,
         )
         cam.start()
-        logger.info("Initialized PyAV camera backend (device=%d)", device)
+        logger.info("Initialized PyAV camera backend (device=%d, YUV420)", device)
         return cam
     except Exception as exc:
         logger.warning("No physical camera available (%s); falling back to dummy camera", exc)
-        cam = Camera(DummyCameraBackend(width=width, height=height, fps=fps), fps=fps)
+        cam = Camera(
+            DummyCameraBackend(width=width, height=height, fps=fps, grayscale=grayscale),
+            fps=fps,
+        )
         cam.start()
         return cam

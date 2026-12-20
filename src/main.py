@@ -274,6 +274,7 @@ def run_unified(
             width=AppConfig.RPI_CAMERA_WIDTH,
             height=AppConfig.RPI_CAMERA_HEIGHT,
             fps=AppConfig.RPI_CAMERA_FPS,
+            grayscale=AppConfig.RPI_CAMERA_GRAYSCALE,
         )
 
     app = create_app(
