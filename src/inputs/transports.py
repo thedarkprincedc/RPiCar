@@ -1,5 +1,3 @@
-from enum import Enum
-
 BUS_TYPES = {
     0: "Unknown",
     1: "USB",
@@ -8,6 +6,6 @@ BUS_TYPES = {
     4: "SPI",
 }
 
-def get_bus_type_name(busType):
-    return BUS_TYPES[busType]
 
+def get_bus_type_name(bus_type: int) -> str:
+    return BUS_TYPES.get(bus_type, "Unknown")
