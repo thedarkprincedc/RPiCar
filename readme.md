@@ -24,3 +24,4 @@ Remote control car software for Raspberry Pi using an waveshare rover chasis.
 3. [Secure Shell (ssh)](docs/ssh.md)
 4. [Waveshare Rover](https://www.waveshare.com/wiki/WAVE_ROVER#Driver_Board_General_Driver_for_Robots_Module_Usage_Tutorial)
 5. [Bluetooth-Pair](docs/bluetooth-pair.md)
+6. [Read-Only](docs/readonly.md)
