@@ -6,9 +6,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 echo "Starting RPiCar installation..."
 # Setup system dependencies
 
-"$SCRIPT_DIR/setup_dependencies.sh"
-"$SCRIPT_DIR/setup_serial_uart.sh"
-"$SCRIPT_DIR/setup_bluetooth.sh"
+"$SCRIPT_DIR/setup/setup_dependencies.sh"
+"$SCRIPT_DIR/setup/setup_serial_uart.sh"
+"$SCRIPT_DIR/setup/setup_bluetooth.sh"
 
 echo "Creating Python virtual environment..."
 # Setup Python virtual environment
